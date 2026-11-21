@@ -1,98 +1,85 @@
-# Billy-in
+# Uroo
 
-Billy-in is a premium, multi-business invoicing and lightweight financial operations platform for a single administrator. It helps manage several businesses from one workspace while keeping financial records, customer relationships, and document workflows organized and auditable.
+Uroo is a business management and invoicing workspace for small businesses. It brings business profiles, customer records, quotations, invoices, payments, and financial summaries together while keeping each workspace's records separate.
 
-## Stack
+## Technology
 
 - Frontend: Next.js, React, TypeScript, Tailwind CSS
-- Backend: Django, Django REST Framework
-- Database: SQLite for local development, PostgreSQL-ready configuration for production
-- PDF generation: server-side document rendering via Django views or a PDF library
+- Backend: Django and Django REST Framework
+- Database: SQLite for local development; PostgreSQL configuration is supported
+- Documents: server-rendered invoice and quotation PDFs
 
 ## Project structure
 
-```
+```text
 .
 ├── backend/
-│   ├── billyin/
-│   ├── accounts/
-│   ├── businesses/
-│   ├── customers/
-│   ├── documents/
-│   ├── payments/
-│   ├── reporting/
-│   ├── requirements.txt
+│   ├── uroo/             Django project settings and entry points
+│   ├── accounts/         Accounts, workspaces, and access control
+│   ├── businesses/       Business profiles and uploaded business logos
+│   ├── customers/        Customer records
+│   ├── documents/        Quotations, invoices, snapshots, and PDFs
+│   ├── payments/         Payment records and allocations
+│   ├── reporting/        Workspace reporting endpoints
 │   ├── manage.py
-│   └── .env.example
+│   └── requirements.txt
 ├── frontend/
-│   ├── src/
-│   ├── package.json
-│   └── ...
+│   ├── public/            Uroo wordmark and static assets
+│   └── src/app/           Next.js application routes
 ├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── DATABASE.md
-│   └── DEVELOPMENT_ROADMAP.md
-├── .env.example
-├── .gitignore
-├── README.md
-└── ...
+└── README.md
 ```
 
-## Local setup
+## Local development
 
-### 1. Backend
+Use two terminals from the project root.
 
-```bash
+### Backend
+
+```cmd
 cd backend
-python -m venv .venv
-. .venv/bin/activate   # or .venv\Scripts\activate on Windows
-pip install -r requirements.txt
-cp .env.example .env
-python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver
+..\.venv\Scripts\python.exe -m pip install -r requirements.txt
+if not exist .env copy .env.example .env
+..\.venv\Scripts\python.exe manage.py migrate
+..\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ```
 
-### 2. Frontend
+### Frontend
 
-```bash
+```cmd
 cd frontend
 npm install
 npm run dev
 ```
 
-The frontend expects the backend at `http://localhost:8000`.
+The frontend runs at `http://localhost:3000` and proxies API requests to the local Django server. Keep local secrets and environment files out of source control.
 
 ## Environment
 
-Create a local environment file from the root `.env.example` and set values such as:
+Create `backend/.env` from `backend/.env.example` for local development. SQLite is the default. PostgreSQL can be selected with `DB_ENGINE=postgresql` and the `DATABASE_*` settings. Production hostnames, secrets, and service configuration must be set in the hosting environment; this repository's examples contain placeholders only.
 
-```bash
-DJANGO_SECRET_KEY=your-secret-key
-DEBUG=True
-ALLOWED_HOSTS=localhost,127.0.0.1
-DB_ENGINE=sqlite3
-DATABASE_NAME=db.sqlite3
-CORS_ALLOWED_ORIGINS=http://localhost:3000
-CSRF_TRUSTED_ORIGINS=http://localhost:3000
+## Tests and checks
+
+From `backend/`:
+
+```cmd
+..\.venv\Scripts\python.exe manage.py check
+..\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
+..\.venv\Scripts\python.exe manage.py test
 ```
 
-## Database setup
+From `frontend/`:
 
-- Local development defaults to SQLite.
-- Production can be configured for PostgreSQL by setting the proper environment values.
-
-```bash
-python manage.py makemigrations
-python manage.py migrate
+```cmd
+npm run lint
+npx tsc --noEmit
+npm run build
 ```
 
-## Tests
+## Branding and document handling
 
-```bash
-python manage.py test
-```
+Uroo provides the product interface and a small PDF attribution. Invoice headers continue to use the selected business's own name, details, and uploaded logo; Uroo branding does not replace a business's identity on its documents.
 
-## Notes
+The frontend GitHub Pages preview derives its URL base from the repository name. Production domains and the GitHub repository name are managed outside this codebase and must be updated separately if they are renamed. The Django project package is `uroo`; historic migrations and compatibility keys are kept where changing them would risk existing data or browser state.
 
-This is an initial working foundation for business and customer management, document architecture, and dashboard reporting. Additional features can be layered in as the product matures.
+Email delivery, password-reset flows, and PWA installation are not currently implemented.

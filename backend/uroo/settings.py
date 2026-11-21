@@ -1,12 +1,23 @@
 from pathlib import Path
 
+from corsheaders.defaults import default_headers
 from decouple import AutoConfig, config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 config = AutoConfig(search_path=str(BASE_DIR))
 
+
+def parse_debug(value):
+    normalized = str(value).strip().lower()
+    if normalized in {'1', 'true', 'yes', 'on', 'development', 'dev'}:
+        return True
+    if normalized in {'0', 'false', 'no', 'off', 'release', 'production', 'prod'}:
+        return False
+    raise ValueError('DEBUG must be a boolean value or a recognized environment name.')
+
+
 SECRET_KEY = config('DJANGO_SECRET_KEY', default='dev-secret-key')
-DEBUG = config('DEBUG', default=True, cast=bool)
+DEBUG = config('DEBUG', default=True, cast=parse_debug)
 ALLOWED_HOSTS = config(
     'ALLOWED_HOSTS',
     default='localhost,127.0.0.1,testserver',
@@ -41,7 +52,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-ROOT_URLCONF = 'billyin.urls'
+ROOT_URLCONF = 'uroo.urls'
 
 TEMPLATES = [
     {
@@ -58,14 +69,14 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = 'billyin.wsgi.application'
+WSGI_APPLICATION = 'uroo.wsgi.application'
 
 DB_ENGINE = config('DB_ENGINE', default='sqlite3')
 if DB_ENGINE == 'postgresql':
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
-            'NAME': config('DATABASE_NAME', default='billyin'),
+            'NAME': config('DATABASE_NAME', default='uroo'),
             'USER': config('DATABASE_USER', default='postgres'),
             'PASSWORD': config('DATABASE_PASSWORD', default='postgres'),
             'HOST': config('DATABASE_HOST', default='localhost'),
@@ -113,6 +124,7 @@ CORS_ALLOWED_ORIGINS = config(
     cast=lambda value: [item.strip() for item in value.split(',') if item.strip()],
 )
 CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS = list(default_headers) + ['x-tenant-id']
 CSRF_TRUSTED_ORIGINS = config(
     'CSRF_TRUSTED_ORIGINS',
     default='http://localhost:3000,http://127.0.0.1:3000',
@@ -120,3 +132,7 @@ CSRF_TRUSTED_ORIGINS = config(
 )
 
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+SESSION_COOKIE_SAMESITE = config('SESSION_COOKIE_SAMESITE', default='Lax')
+SESSION_COOKIE_SECURE = config('SESSION_COOKIE_SECURE', default=not DEBUG, cast=bool)
+CSRF_COOKIE_SAMESITE = config('CSRF_COOKIE_SAMESITE', default='Lax')
+CSRF_COOKIE_SECURE = config('CSRF_COOKIE_SECURE', default=not DEBUG, cast=bool)

@@ -28,3 +28,5 @@ class DashboardTenantIsolationTest(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['business_count'], 1)
         self.assertEqual(response.data['active_business_count'], 1)
+        self.assertEqual(response.data['invoice_count'], 0)
+        self.assertEqual(response.data['quotation_count'], 0)

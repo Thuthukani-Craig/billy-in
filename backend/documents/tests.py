@@ -1,7 +1,10 @@
 from decimal import Decimal
+from io import BytesIO
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from PIL import Image
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -102,6 +105,49 @@ class QuotationWorkflowAPITest(TestCase):
         self.assertEqual(response.data['discount_amount'], '25.00')
         self.assertEqual(response.data['tax_amount'], '0.00')
         self.assertEqual(response.data['total'], '475.00')
+
+    def test_editing_draft_recalculates_totals_after_replacing_line_items(self):
+        created = self.client.post('/api/v1/documents/', {
+            'business': self.business.id,
+            'customer': self.customer.id,
+            'document_type': 'INVOICE',
+            'status': 'draft',
+            'issue_date': '2026-11-21',
+            'line_items': [{
+                'description': 'Original service',
+                'quantity': '1.00',
+                'unit_price': '100.00',
+                'discount': '0.00',
+                'tax_rate': '0.00',
+            }],
+        }, format='json')
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+
+        updated = self.client.patch(f"/api/v1/documents/{created.data['id']}/", {
+            'line_items': [
+                {
+                    'description': 'Service',
+                    'quantity': '2.00',
+                    'unit_price': '100.00',
+                    'discount': '10.00',
+                    'tax_rate': '15.00',
+                },
+                {
+                    'description': 'Materials',
+                    'quantity': '1.00',
+                    'unit_price': '50.00',
+                    'discount': '0.00',
+                    'tax_rate': '0.00',
+                },
+            ],
+        }, format='json')
+
+        self.assertEqual(updated.status_code, status.HTTP_200_OK, updated.data)
+        self.assertEqual(updated.data['subtotal'], '250.00')
+        self.assertEqual(updated.data['discount_amount'], '10.00')
+        self.assertEqual(updated.data['tax_amount'], '28.50')
+        self.assertEqual(updated.data['total'], '268.50')
+        self.assertEqual(len(updated.data['line_items']), 2)
 
     def test_user_without_membership_cannot_access_other_tenant_businesses(self):
         other_tenant = Tenant.objects.create(name='Other Tenant', slug='other-tenant')
@@ -348,6 +394,43 @@ class QuotationWorkflowAPITest(TestCase):
         self.assertEqual(pdf_response['Content-Type'], 'application/pdf')
         self.assertIn('attachment;', pdf_response['Content-Disposition'])
         self.assertTrue(pdf_response.content.startswith(b'%PDF-'))
+        self.assertNotIn(b'/Subtype /Image', pdf_response.content)
+
+    def test_invoice_pdf_renders_business_logos_of_various_shapes(self):
+        image_shapes = [
+            ('wide', (1200, 240), 'PNG', 'wide.png'),
+            ('square', (500, 500), 'JPEG', 'square.jpg'),
+            ('portrait', (240, 900), 'PNG', 'portrait.png'),
+            ('transparent', (640, 320), 'PNG', 'transparent.png'),
+        ]
+        from documents.models import Document, DocumentLineItem
+        from django.core.files.storage import default_storage
+        from documents.snapshots import capture_issued_snapshot
+
+        for index, (label, dimensions, image_format, filename) in enumerate(image_shapes):
+            with self.subTest(shape=label):
+                image = Image.new('RGBA' if image_format == 'PNG' else 'RGB', dimensions,
+                                  (30, 90, 160, 100) if image_format == 'PNG' else (30, 90, 160))
+                content = BytesIO()
+                image.save(content, format=image_format)
+                self.business.logo.save(filename, SimpleUploadedFile(filename, content.getvalue()), save=True)
+                self.addCleanup(self.business.logo.storage.delete, self.business.logo.name)
+                document = Document.objects.create(
+                    tenant=self.tenant, business=self.business, customer=self.customer,
+                    document_type='INVOICE', document_number=f'LOGO-TEST-{index:02d}',
+                    status='issued', issue_date='2026-11-20',
+                )
+                DocumentLineItem.objects.create(document=document, description='Logo layout regression', quantity='1', unit_price='125.00', tax_rate='15.00')
+                capture_issued_snapshot(document)
+                document.refresh_from_db()
+                snapshot_logo = document.issued_snapshot['business']['logo_storage_name']
+                self.assertTrue(snapshot_logo)
+                self.addCleanup(default_storage.delete, snapshot_logo)
+                pdf_response = self.client.get(f"/api/v1/documents/{document.id}/pdf/")
+                self.assertEqual(pdf_response.status_code, status.HTTP_200_OK)
+                self.assertTrue(pdf_response.content.startswith(b'%PDF-'))
+                self.assertIn(b'/Subtype /Image', pdf_response.content)
+                self.assertEqual(document.issued_snapshot['totals']['total'], '143.75')
 
     def test_design_profile_rejects_unapproved_css_tokens(self):
         response = self.client.post('/api/v1/documents/design-profiles/', {

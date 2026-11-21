@@ -1,5 +1,5 @@
 import os
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'billyin.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'uroo.settings')
 import django
 django.setup()
 from django.conf import settings

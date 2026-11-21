@@ -167,6 +167,8 @@ class DocumentLineItem(models.Model):
         self.line_tax = tax_amount
         self.line_total = total
         super().save(*args, **kwargs)
+        if hasattr(self.document, '_prefetched_objects_cache'):
+            self.document._prefetched_objects_cache.pop('line_items', None)
         self.document.save()
 
 

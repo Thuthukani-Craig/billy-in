@@ -1,11 +1,11 @@
-# Billy-in Product Architecture Decisions
+# Uroo Product Architecture Decisions
 
 **Status:** Accepted direction for the current build  
 **Scope:** Private multi-business use first; commercial SaaS may follow later.
 
 ## Product direction
 
-Billy-in will initially serve the businesses managed by one administrator. The architecture must not assume that every future user belongs to only one business, or that business data can be shared across customers. We will build sound tenant boundaries now, while deliberately postponing public registration, subscription billing, plans, and SaaS marketing features.
+Uroo will initially serve the businesses managed by one administrator. The architecture must not assume that every future user belongs to only one business, or that business data can be shared across customers. We will build sound tenant boundaries now, while deliberately postponing public registration, subscription billing, plans, and SaaS marketing features.
 
 ## Tenant and business boundaries
 

@@ -49,6 +49,8 @@ def dashboard_summary(request):
         'business_count': businesses.count(),
         'active_business_count': businesses.filter(is_active=True).count(),
         'customer_count': customers.count(),
+        'invoice_count': documents.filter(document_type='INVOICE').count(),
+        'quotation_count': documents.filter(document_type='QUOTATION').count(),
         'total_invoiced': str(total_invoiced),
         'total_payments_received': str(total_payments),
         'outstanding_balances': str(outstanding_balances),

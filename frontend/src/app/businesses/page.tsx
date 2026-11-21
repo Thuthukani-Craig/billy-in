@@ -17,30 +17,52 @@ type Business = {
   registration_number: string;
   vat_registration_number: string;
   is_active: boolean;
+  logo: string | null;
+  logo_url: string | null;
+};
+
+const emptyBusinessForm = {
+  name: "",
+  trading_name: "",
+  email: "",
+  telephone: "",
+  physical_address: "",
+  primary_brand_colour: "#2563EB",
+  logo: null as File | null,
+  logoPreview: "",
+  removeLogo: false,
 };
 
 export default function BusinessesPage() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(true);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [form, setForm] = useState({
-    name: "",
-    trading_name: "",
-    email: "",
-    telephone: "",
-    physical_address: "",
-    primary_brand_colour: "#2563EB",
-  });
+  const [editingBusinessId, setEditingBusinessId] = useState<number | null>(null);
+  const [form, setForm] = useState(emptyBusinessForm);
+
+  useEffect(() => {
+    if (!form.logoPreview.startsWith("blob:")) return;
+    const previewUrl = form.logoPreview;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [form.logoPreview]);
 
   useEffect(() => {
     const loadBusinesses = async () => {
       try {
-        const payload = await fetchJson<Business[]>("/api/v1/businesses/");
-        setBusinesses(payload);
+        const payload = await fetchJson<Business[] | { results?: Business[] }>("/api/v1/businesses/");
+        const nextBusinesses = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload?.results)
+            ? payload.results
+            : [];
+        setBusinesses(nextBusinesses);
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Unable to load businesses.");
+      } finally {
+        setIsLoadingBusinesses(false);
       }
     };
 
@@ -65,26 +87,51 @@ export default function BusinessesPage() {
     setIsSubmitting(true);
 
     try {
-      const created = await fetchJson<Business>("/api/v1/businesses/", {
-        method: "POST",
-        body: JSON.stringify({
-          name,
-          trading_name: form.trading_name.trim() || name,
-          email: form.email.trim(),
-          telephone: form.telephone.trim(),
-          physical_address: form.physical_address.trim(),
-          primary_brand_colour: form.primary_brand_colour,
-        }),
+      const payload = {
+        name,
+        trading_name: form.trading_name.trim() || name,
+        email: form.email.trim(),
+        telephone: form.telephone.trim(),
+        physical_address: form.physical_address.trim(),
+        primary_brand_colour: form.primary_brand_colour,
+      };
+      const body = new FormData();
+      Object.entries(payload).forEach(([key, value]) => body.append(key, value));
+      if (form.logo) body.append("logo", form.logo);
+      if (form.removeLogo) body.append("clear_logo", "true");
+      const saved = await fetchJson<Business>(editingBusinessId ? `/api/v1/businesses/${editingBusinessId}/` : "/api/v1/businesses/", {
+        method: editingBusinessId ? "PATCH" : "POST",
+        body,
       });
 
-      setBusinesses((current) => [created, ...current]);
-      setForm({ name: "", trading_name: "", email: "", telephone: "", physical_address: "", primary_brand_colour: "#2563EB" });
-      setMessage(`Business saved successfully: ${created.name}.`);
+      setBusinesses((current) => editingBusinessId
+        ? current.map((business) => business.id === saved.id ? saved : business)
+        : [saved, ...current]);
+      setForm(emptyBusinessForm);
+      setMessage(`Business ${editingBusinessId ? "updated" : "saved"} successfully: ${saved.name}.`);
+      setEditingBusinessId(null);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Unable to save business.");
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const editBusiness = (business: Business) => {
+    setEditingBusinessId(business.id);
+    setForm({
+      name: business.name,
+      trading_name: business.trading_name,
+      email: business.email,
+      telephone: business.telephone,
+      physical_address: business.physical_address,
+      primary_brand_colour: business.primary_brand_colour || "#2563EB",
+      logo: null,
+      logoPreview: business.logo_url || "",
+      removeLogo: false,
+    });
+    setError("");
+    setMessage("");
   };
 
   return (
@@ -118,11 +165,15 @@ export default function BusinessesPage() {
             </div>
 
             <div className="space-y-3">
+              {filteredBusinesses.length === 0 ? <div className="rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center"><h4 className="text-sm font-semibold text-slate-800">{isLoadingBusinesses ? "Loading business profiles…" : businesses.length === 0 ? "Add your first business" : "No businesses match that search"}</h4><p className="mt-1 text-sm text-slate-500">{isLoadingBusinesses ? "Your saved profiles will appear here." : businesses.length === 0 ? "Your business profile stores the details and logo used on invoices." : "Try a different business name."}</p></div> : null}
               {filteredBusinesses.map((business) => (
                 <div key={business.id} className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-4">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl text-sm font-bold text-white" style={{ backgroundColor: business.primary_brand_colour || "#2563EB" }}>
-                      {(business.name || "B").slice(0, 2).toUpperCase()}
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-slate-50 text-sm font-bold text-white" style={{ backgroundColor: business.logo_url ? undefined : business.primary_brand_colour || "#2563EB" }}>
+                      {business.logo_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={business.logo_url} alt={`${business.name} logo`} className="h-full w-full object-contain" />
+                      ) : (business.name || "B").slice(0, 2).toUpperCase()}
                     </div>
                     <div>
                       <div className="text-base font-semibold text-slate-900">{business.name}</div>
@@ -138,6 +189,7 @@ export default function BusinessesPage() {
                         {business.is_active ? "Active" : "Inactive"}
                       </span>
                     </div>
+                    <button type="button" onClick={() => editBusiness(business)} className="text-xs font-semibold text-blue-700 hover:text-blue-800">Edit</button>
                   </div>
                 </div>
               ))}
@@ -145,7 +197,7 @@ export default function BusinessesPage() {
           </div>
 
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/50">
-            <h3 className="text-lg font-semibold text-slate-900">Add business</h3>
+            <h3 className="text-lg font-semibold text-slate-900">{editingBusinessId ? "Edit business" : "Add business"}</h3>
             <div className="mt-5 space-y-4">
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-600">Business name</label>
@@ -194,6 +246,34 @@ export default function BusinessesPage() {
                   placeholder="Business address"
                 />
               </div>
+              <div className="rounded-2xl border border-slate-200 p-4">
+                <label htmlFor="business-logo" className="block text-sm font-semibold text-slate-800">Business logo</label>
+                <p className="mt-1 text-xs text-slate-500">PNG or JPG, up to 5 MB. It will appear on new invoices and quotations.</p>
+                {form.logoPreview && !form.removeLogo ? <div className="mt-3 flex min-h-24 items-center justify-center rounded-xl bg-slate-50 p-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={form.logoPreview} alt="Business logo preview" className="max-h-24 max-w-full object-contain" />
+                </div> : <div className="mt-3 flex min-h-20 items-center justify-center rounded-xl bg-slate-50 text-sm text-slate-400">No logo selected</div>}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <label htmlFor="business-logo" className="cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{form.logoPreview && !form.removeLogo ? "Change logo" : "Upload logo"}</label>
+                  {form.logoPreview && !form.removeLogo ? <button type="button" onClick={() => setForm((current) => ({ ...current, logo: null, logoPreview: "", removeLogo: Boolean(editingBusinessId) }))} className="rounded-lg px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50">Remove logo</button> : null}
+                </div>
+                <input id="business-logo" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" className="sr-only" onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  if (file.size > 5 * 1024 * 1024) { setError("Logo must be 5 MB or smaller."); event.target.value = ""; return; }
+                  if (!/[.](png|jpe?g)$/i.test(file.name) || !["image/png", "image/jpeg"].includes(file.type)) { setError("Choose a PNG or JPG/JPEG image."); event.target.value = ""; return; }
+                  try {
+                    const decoded = await createImageBitmap(file);
+                    const dimensionsValid = decoded.width <= 5000 && decoded.height <= 5000;
+                    decoded.close();
+                    if (!dimensionsValid) { setError("Logo dimensions must be no larger than 5000 × 5000 pixels."); event.target.value = ""; return; }
+                  } catch {
+                    setError("This file is not a valid PNG or JPG/JPEG image."); event.target.value = ""; return;
+                  }
+                  setError("");
+                  setForm((current) => ({ ...current, logo: file, logoPreview: URL.createObjectURL(file), removeLogo: false }));
+                }} />
+              </div>
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-600">Primary brand colour</label>
                 <input
@@ -209,8 +289,9 @@ export default function BusinessesPage() {
                 disabled={isSubmitting}
                 className="w-full rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-400"
               >
-                {isSubmitting ? "Saving..." : "Save business"}
+                {isSubmitting ? "Saving..." : editingBusinessId ? "Update business" : "Save business"}
               </button>
+              {editingBusinessId ? <button type="button" onClick={() => { setEditingBusinessId(null); setForm(emptyBusinessForm); }} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600">Cancel edit</button> : null}
             </div>
           </div>
         </div>

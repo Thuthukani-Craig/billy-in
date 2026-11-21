@@ -25,14 +25,19 @@ def resolve_request_tenant(request):
     ).select_related("tenant")
 
     selected_id = request.headers.get("X-Tenant-ID")
-    if selected_id:
+    if selected_id is not None:
+        try:
+            selected_id = int(selected_id)
+        except (TypeError, ValueError):
+            raise ValidationError({"tenant": "The selected tenant is unavailable."})
         membership = memberships.filter(tenant_id=selected_id).first()
         if membership is None:
             raise ValidationError({"tenant": "You do not have access to the selected tenant."})
         return membership.tenant
 
-    if memberships.count() == 1:
-        return memberships.get().tenant
-    if not memberships.exists():
+    membership_rows = list(memberships[:2])
+    if len(membership_rows) == 1:
+        return membership_rows[0].tenant
+    if not membership_rows:
         raise ValidationError({"tenant": "Your account is not assigned to an active tenant."})
     raise ValidationError({"tenant": "Select a business workspace before creating records."})

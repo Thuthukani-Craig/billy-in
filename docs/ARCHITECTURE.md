@@ -1,8 +1,8 @@
-# Billy-in Architecture
+# Uroo Architecture
 
 ## Overview
 
-Billy-in is organized as a modular monorepo with a Django REST API backend and a Next.js frontend. The design seeks to keep domain logic in the backend and preserve a clean separation between data, validation, and presentation.
+Uroo is organized as a modular monorepo with a Django REST API backend and a Next.js frontend. The design keeps domain logic in the backend and separates data, validation, and presentation.
 
 ## Backend modules
 
@@ -29,20 +29,20 @@ The frontend is structured around business-oriented pages:
 
 ## Design principles
 
-- Single-admin model, not multi-tenant SaaS
-- Shared business context without duplicating logic
+- Tenant-scoped workspaces with membership roles and explicit selection for multi-workspace users
+- Business profiles and their customers, documents, and payments remain inside the owning workspace
 - Decimal-based monetary calculations on the backend
 - API versioning under `/api/v1/`
-- Validation of business-customer relationships at the model/serializer layer
-- SQLite for local development and PostgreSQL-ready configuration for production
+- Validation of workspace and business relationships at API and model boundaries
+- SQLite for local development and PostgreSQL configuration support
 
 ## Security posture
 
 - Secret values are loaded from environment variables
 - CORS and CSRF are configured explicitly
 - The system encourages Django admin authentication for administrative access
-- A defensive approach is used for document access and related validation
+- Document access is authenticated, workspace-scoped, and validated against the issued snapshot
 
 ## Current status
 
-This repository currently focuses on a working foundation, with core business and customer management implemented and the API structure established for future expansion.
+The application includes registration and session authentication, workspace-scoped business and customer management, quotations, invoices, payment allocation, PDF generation, and dashboard reporting. Email delivery, password reset, expenses, a general ledger, and PWA installation are not implemented.

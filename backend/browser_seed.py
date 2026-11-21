@@ -1,7 +1,7 @@
 import os
 
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'billyin.settings')
-os.environ['DATABASE_NAME'] = 'billyin_browser.sqlite3'
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'uroo.settings')
+os.environ['DATABASE_NAME'] = 'db.sqlite3'
 
 import django
 

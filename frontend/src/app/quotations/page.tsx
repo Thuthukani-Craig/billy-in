@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 
 import { LayoutShell } from "@/components/layout-shell";
-import { API_BASE_URL, fetchJson, getCsrfToken } from "@/lib/api";
+import { API_BASE_URL, fetchJson, getCsrfToken, getStoredActiveTenantId } from "@/lib/api";
 
 type Business = {
   id: number;
@@ -38,6 +39,8 @@ type LineItem = {
 
 type DocumentResponse = {
   id: number;
+  business: number;
+  customer: number;
   document_number: string;
   document_type: string;
   status: string;
@@ -50,6 +53,7 @@ type DocumentResponse = {
   issue_date: string;
   due_date: string | null;
   notes: string;
+  line_items?: LineItem[];
 };
 
 type HistoryDocument = DocumentResponse & { created_at: string };
@@ -73,17 +77,18 @@ const formatCurrency = (value: number) =>
     maximumFractionDigits: 2,
   }).format(value);
 
-export default function QuotationsPage() {
+export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "QUOTATION" }) {
+  const documentLabel = documentType === "INVOICE" ? "Invoice" : "Quotation";
   const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [isLoadingBusinesses, setIsLoadingBusinesses] = useState(true);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [isLoadingCustomers, setIsLoadingCustomers] = useState(true);
   const [documents, setDocuments] = useState<HistoryDocument[]>([]);
   const [selectedBusinessId, setSelectedBusinessId] = useState<string>("");
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
   const [selectedTheme, setSelectedTheme] = useState<DocumentTheme>("CLASSIC");
   const [notes, setNotes] = useState("");
-  const [issueDate, setIssueDate] = useState(() =>
-    typeof window === "undefined" ? "" : new Date().toISOString().slice(0, 10),
-  );
+  const [issueDate, setIssueDate] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [lineItems, setLineItems] = useState<LineItem[]>([emptyLineItem()]);
   const [error, setError] = useState("");
@@ -102,6 +107,11 @@ export default function QuotationsPage() {
   const selectedBusiness = businesses.find((business) => String(business.id) === selectedBusinessId) ?? null;
 
   useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setIssueDate(new Date().toISOString().slice(0, 10)));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
     const loadBusinesses = async () => {
       try {
         const payload = await fetchJson<Business[]>("/api/v1/businesses/");
@@ -112,6 +122,8 @@ export default function QuotationsPage() {
         }
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Unable to load businesses.");
+      } finally {
+        setIsLoadingBusinesses(false);
       }
     };
 
@@ -122,6 +134,7 @@ export default function QuotationsPage() {
     if (!selectedBusinessId) return;
 
     const loadCustomers = async () => {
+      setIsLoadingCustomers(true);
       try {
         const response = await fetchJson<Customer[]>(`/api/v1/customers/?business_id=${selectedBusinessId}`);
         setCustomers(response);
@@ -132,12 +145,14 @@ export default function QuotationsPage() {
         }
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Unable to load customers.");
+      } finally {
+        setIsLoadingCustomers(false);
       }
     };
 
     const loadDocuments = async () => {
       try {
-        const response = await fetchJson<HistoryDocument[]>(`/api/v1/documents/?business_id=${selectedBusinessId}`);
+        const response = await fetchJson<HistoryDocument[]>(`/api/v1/documents/?business_id=${selectedBusinessId}&document_type=${documentType}`);
         setDocuments(response);
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Unable to load documents.");
@@ -146,7 +161,7 @@ export default function QuotationsPage() {
 
     void loadCustomers();
     void loadDocuments();
-  }, [selectedBusinessId]);
+  }, [selectedBusinessId, documentType]);
 
   useEffect(() => {
     if (!selectedBusinessId) return;
@@ -154,14 +169,14 @@ export default function QuotationsPage() {
       try {
         const payload = await fetchJson<DesignProfile[] | { results: DesignProfile[] }>(`/api/v1/documents/design-profiles/?business_id=${selectedBusinessId}`);
         const profiles = Array.isArray(payload) ? payload : payload.results;
-        const quotationProfile = profiles.find((profile) => profile.document_type === "QUOTATION");
-        setSelectedTheme(quotationProfile?.theme ?? "CLASSIC");
+        const documentProfile = profiles.find((profile) => profile.document_type === documentType);
+        setSelectedTheme(documentProfile?.theme ?? "CLASSIC");
       } catch {
         setSelectedTheme("CLASSIC");
       }
     };
     void loadDesignProfile();
-  }, [selectedBusinessId]);
+  }, [selectedBusinessId, documentType]);
 
   const subtotal = useMemo(
     () => lineItems.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unit_price || 0), 0),
@@ -243,6 +258,8 @@ export default function QuotationsPage() {
     const headers = new Headers();
     const csrfToken = getCsrfToken();
     if (csrfToken) headers.set("X-CSRFToken", csrfToken);
+    const tenantId = getStoredActiveTenantId();
+    if (tenantId) headers.set("X-Tenant-ID", String(tenantId));
     const response = await fetch(`${API_BASE_URL}/api/v1/documents/${documentId}/pdf/`, { credentials: "include", headers });
     if (!response.ok) {
       const detail = await response.text();
@@ -261,14 +278,14 @@ export default function QuotationsPage() {
 
   const handleSubmit = async (status: "draft" | "issued" = "draft") => {
     if (!selectedBusinessId || !selectedCustomerId) {
-      setError("Please select a business and customer before saving the quotation.");
+      setError(`Please select a business and customer before saving the ${documentLabel.toLowerCase()}.`);
       return;
     }
 
     const payload = {
       business: Number(selectedBusinessId),
       customer: Number(selectedCustomerId),
-      document_type: "QUOTATION",
+      document_type: documentType,
       status,
       issue_date: issueDate,
       due_date: dueDate || null,
@@ -293,8 +310,8 @@ export default function QuotationsPage() {
       if (status === "issued") {
         const existingProfiles = await fetchJson<DesignProfile[] | { results: DesignProfile[] }>(`/api/v1/documents/design-profiles/?business_id=${selectedBusinessId}`);
         const profiles = Array.isArray(existingProfiles) ? existingProfiles : existingProfiles.results;
-        const existing = profiles.find((profile) => profile.document_type === "QUOTATION");
-        const profilePayload = { business: Number(selectedBusinessId), document_type: "QUOTATION", theme: selectedTheme };
+        const existing = profiles.find((profile) => profile.document_type === documentType);
+        const profilePayload = { business: Number(selectedBusinessId), document_type: documentType, theme: selectedTheme };
         await fetchJson<DesignProfile>(existing ? `/api/v1/documents/design-profiles/${existing.id}/` : "/api/v1/documents/design-profiles/", {
           method: existing ? "PATCH" : "POST",
           body: JSON.stringify(profilePayload),
@@ -310,34 +327,58 @@ export default function QuotationsPage() {
       );
       setCreatedDocument(result);
       setDocuments((current) => [result as HistoryDocument, ...current.filter((item) => item.id !== result.id)]);
-      setMessage(status === "issued" ? `Quotation ${result.document_number} issued. Your PDF is ready.` : `Quotation saved successfully as ${result.document_number}.`);
+      setMessage(status === "issued" ? `${documentLabel} ${result.document_number} issued. Your PDF is ready.` : `${documentLabel} saved successfully as ${result.document_number}.`);
       if (status === "issued") {
         try {
           await downloadPdf(result.id, result.document_number);
         } catch (downloadError) {
-          setError(`Quotation was issued, but its PDF could not be downloaded: ${downloadError instanceof Error ? downloadError.message : "Unknown error"}`);
+          setError(`${documentLabel} was issued, but its PDF could not be downloaded: ${downloadError instanceof Error ? downloadError.message : "Unknown error"}`);
         }
       }
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Unable to save quotation.");
+      setError(submitError instanceof Error ? submitError.message : `Unable to save ${documentLabel.toLowerCase()}.`);
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const editDraft = async (documentId: number) => {
+    try {
+      const draft = await fetchJson<DocumentResponse>(`/api/v1/documents/${documentId}/`);
+      setCreatedDocument(draft);
+      setSelectedBusinessId(String(draft.business));
+      setSelectedCustomerId(String(draft.customer));
+      setIssueDate(draft.issue_date ?? "");
+      setDueDate(draft.due_date ?? "");
+      setNotes(draft.notes ?? "");
+      setLineItems(draft.line_items?.map((item) => ({
+        description: item.description,
+        quantity: String(item.quantity),
+        unit_of_measure: item.unit_of_measure,
+        unit_price: String(item.unit_price),
+        discount: String(item.discount),
+        tax_rate: String(item.tax_rate),
+      })) ?? [emptyLineItem()]);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setMessage(`Editing draft ${draft.document_number}.`);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : `Unable to load ${documentLabel.toLowerCase()} draft.`);
+    }
+  };
+
   return (
     <LayoutShell>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Quotations</p>
-            <h2 className="mt-1 text-3xl font-semibold text-slate-900">Quotation builder</h2>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">{documentLabel}s</p>
+            <h2 className="mt-1 text-3xl font-semibold text-slate-900">{documentLabel} builder</h2>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => handleSubmit("draft")} disabled={isSubmitting} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50">
+            <button type="button" onClick={() => handleSubmit("draft")} disabled={isSubmitting || isLoadingBusinesses || businesses.length === 0 || isLoadingCustomers || customers.length === 0} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50">
               {isSubmitting ? "Saving..." : "Save draft"}
             </button>
-            <button type="button" onClick={() => handleSubmit("issued")} disabled={isSubmitting} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-400">
+            <button type="button" onClick={() => handleSubmit("issued")} disabled={isSubmitting || isLoadingBusinesses || businesses.length === 0 || isLoadingCustomers || customers.length === 0} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-400">
               {isSubmitting ? "Processing..." : "Issue & download PDF"}
             </button>
           </div>
@@ -345,12 +386,14 @@ export default function QuotationsPage() {
 
         {error ? <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div> : null}
         {message ? <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{message}</div> : null}
+        {!isLoadingBusinesses && businesses.length === 0 ? <section className="rounded-2xl border border-blue-100 bg-blue-50/70 p-5 sm:flex sm:items-center sm:justify-between sm:gap-6"><div><h3 className="text-sm font-semibold text-slate-900">Set up a business before creating a {documentLabel.toLowerCase()}</h3><p className="mt-1 text-sm text-slate-600">Your business profile supplies the details and logo on your documents.</p></div><Link href="/businesses" className="mt-4 inline-flex rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white sm:mt-0">Add business profile</Link></section> : null}
+        {!isLoadingBusinesses && businesses.length > 0 && !isLoadingCustomers && customers.length === 0 ? <section className="rounded-2xl border border-blue-100 bg-blue-50/70 p-5 sm:flex sm:items-center sm:justify-between sm:gap-6"><div><h3 className="text-sm font-semibold text-slate-900">Add a customer before creating a {documentLabel.toLowerCase()}</h3><p className="mt-1 text-sm text-slate-600">Documents need a customer so the correct billing details appear on the PDF.</p></div><Link href="/customers" className="mt-4 inline-flex rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white sm:mt-0">Add customer</Link></section> : null}
 
-        <div className="grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
-          <div className="space-y-6">
+        <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
+          <div className="min-w-0 space-y-6">
             <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/50">
               <div className="mb-4 flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-slate-900">Quotation details</h3>
+                <h3 className="text-lg font-semibold text-slate-900">{documentLabel} details</h3>
               </div>
 
               <div className="grid gap-4 md:grid-cols-2">
@@ -392,7 +435,7 @@ export default function QuotationsPage() {
                   <option value="BOLD">Bold — confident and expressive</option>
                   <option value="INDUSTRIAL">Industrial — strong and utilitarian</option>
                 </select>
-                <p className="mt-1.5 text-xs text-slate-500">This theme is captured when the quotation is issued. Existing issued documents keep their original design.</p>
+                <p className="mt-1.5 text-xs text-slate-500">This theme is captured when the {documentLabel.toLowerCase()} is issued. Existing issued documents keep their original design.</p>
               </div>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div>
@@ -400,7 +443,7 @@ export default function QuotationsPage() {
                   <input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-slate-600">Expiry date</label>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-600">{documentType === "INVOICE" ? "Due date" : "Expiry date"}</label>
                   <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
                 </div>
               </div>
@@ -409,7 +452,7 @@ export default function QuotationsPage() {
             <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/50">
               <div className="mb-4 flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-slate-900">Customer</h3>
-                <button type="button" onClick={createCustomer} className="text-sm font-medium text-blue-600">Add customer</button>
+                <button type="button" onClick={createCustomer} disabled={!selectedBusinessId} className="text-sm font-medium text-blue-600 disabled:cursor-not-allowed disabled:text-slate-400">Add customer</button>
               </div>
 
               <div className="grid gap-4 md:grid-cols-2">
@@ -452,14 +495,14 @@ export default function QuotationsPage() {
               <div className="space-y-4">
                 {lineItems.map((item, index) => (
                   <div key={`${index}`} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                    <div className="grid gap-3 md:grid-cols-[1.4fr_0.6fr_0.8fr_0.6fr]">
-                      <input value={item.description} onChange={(event) => updateLineItem(index, "description", event.target.value)} placeholder="Description" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
+                    <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.6fr)_minmax(0,0.8fr)_minmax(0,0.6fr)]">
+                      <input value={item.description} onChange={(event) => updateLineItem(index, "description", event.target.value)} placeholder="Description" className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
                       <input value={item.quantity} onChange={(event) => updateLineItem(index, "quantity", event.target.value)} placeholder="Qty" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
                       <input value={item.unit_price} onChange={(event) => updateLineItem(index, "unit_price", event.target.value)} placeholder="Unit price" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
                       <button type="button" onClick={() => removeLineItem(index)} className="rounded-xl border border-red-200 bg-red-50 px-2 py-2.5 text-sm font-medium text-red-700">Remove</button>
                     </div>
 
-                    <div className="mt-3 grid gap-3 md:grid-cols-3">
+                    <div className="mt-3 grid min-w-0 gap-3 lg:grid-cols-3">
                       <input value={item.unit_of_measure} onChange={(event) => updateLineItem(index, "unit_of_measure", event.target.value)} placeholder="Unit (hour, each, day)" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
                       <input value={item.tax_rate} onChange={(event) => updateLineItem(index, "tax_rate", event.target.value)} placeholder="Tax %" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
                       <input value={item.discount} onChange={(event) => updateLineItem(index, "discount", event.target.value)} placeholder="Discount" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
@@ -475,7 +518,7 @@ export default function QuotationsPage() {
             </div>
           </div>
 
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/50">
               <h3 className="text-lg font-semibold text-slate-900">Business info</h3>
               {selectedBusiness ? (
@@ -499,7 +542,7 @@ export default function QuotationsPage() {
             </div>
 
             <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/50">
-              <h3 className="text-lg font-semibold text-slate-900">Quotation summary</h3>
+              <h3 className="text-lg font-semibold text-slate-900">{documentLabel} summary</h3>
               <div className="mt-4 space-y-3 text-sm text-slate-600">
                 <div className="flex items-center justify-between"><span>Subtotal</span><span className="font-semibold text-slate-900">{formatCurrency(subtotal)}</span></div>
                 <div className="flex items-center justify-between"><span>Discount</span><span className="font-semibold text-slate-900">-{formatCurrency(discountTotal)}</span></div>
@@ -514,8 +557,8 @@ export default function QuotationsPage() {
                 <div className="print-page rounded-2xl bg-white p-6 shadow-sm">
                   <div className="mb-5 flex items-start justify-between border-b border-slate-200 pb-4">
                     <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Quotation</div>
-                      <h4 className="mt-1 text-xl font-semibold text-slate-900">{createdDocument?.document_number ?? "Draft quotation"}</h4>
+                      <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">{documentLabel}</div>
+                      <h4 className="mt-1 text-xl font-semibold text-slate-900">{createdDocument?.document_number ?? `Draft ${documentLabel.toLowerCase()}`}</h4>
                     </div>
                     <div className="text-right text-sm text-slate-600">
                       <div>{selectedBusiness?.name ?? "Business name"}</div>
@@ -531,7 +574,7 @@ export default function QuotationsPage() {
                     <div>
                       <div className="font-semibold text-slate-900">Dates</div>
                       <div>Issued: {issueDate || "—"}</div>
-                      <div>Expiry: {dueDate || "—"}</div>
+                      <div>{documentType === "INVOICE" ? "Due" : "Expiry"}: {dueDate || "—"}</div>
                     </div>
                   </div>
 
@@ -565,14 +608,14 @@ export default function QuotationsPage() {
                 </div>
               </div>
 
-              <p className="mt-5 text-xs leading-5 text-slate-500">Review the draft here. Once issued, Billy-in generates a downloadable PDF from the preserved document snapshot.</p>
+              <p className="mt-5 text-xs leading-5 text-slate-500">Review the draft here. Once issued, Uroo generates a downloadable PDF from the preserved document snapshot.</p>
             </div>
 
             <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/50">
-              <h3 className="text-lg font-semibold text-slate-900">Quotation history</h3>
+              <h3 className="text-lg font-semibold text-slate-900">{documentLabel} history</h3>
               <div className="mt-4 space-y-3">
                 {documents.length === 0 ? (
-                  <div className="text-sm text-slate-500">No quotations saved for this business yet.</div>
+                  <div className="px-2 py-4"><h4 className="text-sm font-semibold text-slate-800">No {documentLabel.toLowerCase()}s yet</h4><p className="mt-1 text-sm text-slate-500">{documentLabel === "Invoice" ? "Create your first invoice to start tracking sales and payments." : "Your quotations will appear here once you create your first one."}</p></div>
                 ) : (
                   documents.slice(0, 5).map((document) => (
                     <div key={document.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-sm">
@@ -585,6 +628,7 @@ export default function QuotationsPage() {
                         <span>{document.issue_date}</span>
                         <span>{formatCurrency(Number(document.total || 0))}</span>
                       </div>
+                      {document.status === "draft" ? <button type="button" onClick={() => editDraft(document.id)} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Edit draft</button> : null}
                       {document.status !== "draft" ? <button type="button" onClick={() => downloadPdf(document.id, document.document_number).catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : "Unable to download PDF."))} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Download PDF ↓</button> : null}
                     </div>
                   ))
@@ -596,4 +640,8 @@ export default function QuotationsPage() {
       </div>
     </LayoutShell>
   );
+}
+
+export default function QuotationsPage() {
+  return <DocumentBuilder documentType="QUOTATION" />;
 }

@@ -1,6 +1,10 @@
-# Billy-in Database Design
+# Uroo Database Design
 
 ## Core entities
+
+### Tenant and membership
+
+Tenant is the workspace ownership boundary. Membership associates a user with a tenant and a role.
 
 ### Business
 
@@ -29,6 +33,6 @@ Represents a recorded real payment and links to the receipt or invoice context.
 
 The default local configuration uses SQLite to keep the setup lightweight and easy for development.
 
-## Production readiness
+## Database engines
 
-The project is intentionally designed so that a PostgreSQL configuration can be introduced later without reworking the application domain layer.
+SQLite is the default local database. The Django settings also support PostgreSQL through the `DB_ENGINE` and `DATABASE_*` environment variables. The production database and credentials are managed outside this repository.
