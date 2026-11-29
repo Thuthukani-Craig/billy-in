@@ -17,9 +17,9 @@ Uroo is a business management and invoicing workspace for small businesses. It b
 │   ├── uroo/             Django project settings and entry points
 │   ├── accounts/         Accounts, workspaces, and access control
 │   ├── businesses/       Business profiles and uploaded business logos
-│   ├── customers/        Customer records
+│   ├── customers/       Customer records
 │   ├── documents/        Quotations, invoices, snapshots, and PDFs
-│   ├── payments/         Payment records and allocations
+│   ├── payments/        Payment records and allocations
 │   ├── reporting/        Workspace reporting endpoints
 │   ├── manage.py
 │   └── requirements.txt
@@ -54,9 +54,13 @@ npm run dev
 
 The frontend runs at `http://localhost:3000` and proxies API requests to the local Django server. Keep local secrets and environment files out of source control.
 
-## Environment
+## Environment and deployment
 
-Create `backend/.env` from `backend/.env.example` for local development. SQLite is the default. PostgreSQL can be selected with `DB_ENGINE=postgresql` and the `DATABASE_*` settings. Production hostnames, secrets, and service configuration must be set in the hosting environment; this repository's examples contain placeholders only.
+Create `backend/.env` from `backend/.env.example` for local development. SQLite is the default. PostgreSQL can be selected with `DB_ENGINE=postgresql` and the `DATABASE_*` settings.
+
+The Next.js frontend uses a same-origin `/api` proxy for authentication and API requests, preserving session and CSRF cookie behavior. Configure `BACKEND_INTERNAL_URL` in the frontend hosting environment as the server-reachable Django origin (scheme and host, no trailing slash). For local development, `frontend/.env.example` provides the loopback default. **Do not use a loopback or private-only backend URL unless the frontend server can reach it.** Production builds fail if `BACKEND_INTERNAL_URL` is not configured rather than silently proxying to localhost.
+
+On the Django backend, configure `ALLOWED_HOSTS` for the backend host and `CSRF_TRUSTED_ORIGINS` for the public frontend origin(s). Keep `DJANGO_SECRET_KEY` and database credentials in hosting secrets, not in source control. Since API requests are proxied through Next.js, browser requests remain same-origin and do not require cross-origin API calls from the client.
 
 ## Tests and checks
 
