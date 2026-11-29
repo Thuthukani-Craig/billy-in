@@ -5,3 +5,4 @@ python-decouple==3.8
 Pillow==11.3.0
 psycopg[binary]==3.3.8
 reportlab==4.4.5
+cloudinary==1.47.0
