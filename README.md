@@ -6,7 +6,7 @@ Uroo is a business management and invoicing workspace for small businesses. It b
 
 - Frontend: Next.js, React, TypeScript, Tailwind CSS
 - Backend: Django and Django REST Framework
-- Database: SQLite for local development; PostgreSQL configuration is supported
+- Database: SQLite for local development; PostgreSQL is required in production
 - Documents: server-rendered invoice and quotation PDFs
 
 ## Project structure
@@ -56,7 +56,7 @@ The frontend runs at `http://localhost:3000` and proxies API requests to the loc
 
 ## Environment and deployment
 
-Create `backend/.env` from `backend/.env.example` for local development. SQLite is the default. PostgreSQL can be selected with `DB_ENGINE=postgresql` and the `DATABASE_*` settings.
+Create `backend/.env` from `backend/.env.example` for local development. SQLite is the default locally. Production must use PostgreSQL by setting `DB_ENGINE=postgresql` and the `DATABASE_*` settings; production settings reject SQLite when `DEBUG=False`.
 
 The Next.js frontend uses a same-origin `/api` proxy for authentication and API requests, preserving session and CSRF cookie behavior. Configure `BACKEND_INTERNAL_URL` in the frontend hosting environment as the server-reachable Django origin (scheme and host, no trailing slash). For local development, `frontend/.env.example` provides the loopback default. **Do not use a loopback or private-only backend URL unless the frontend server can reach it.** Production builds fail if `BACKEND_INTERNAL_URL` is not configured rather than silently proxying to localhost.
 
