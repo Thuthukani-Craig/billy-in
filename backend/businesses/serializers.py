@@ -1,9 +1,9 @@
+from django.conf import settings
 from django.db import IntegrityError
 from PIL import Image, UnidentifiedImageError
 from rest_framework import serializers
 from uuid import uuid4
 
-from accounts.models import TenantMembership
 from accounts.tenant_context import resolve_request_tenant
 from .models import Business
 
@@ -41,12 +41,7 @@ class BusinessSerializer(serializers.ModelSerializer):
         if not request or request.user.is_superuser:
             return normalized_name
 
-        try:
-            tenant = resolve_request_tenant(request)
-        except serializers.ValidationError:
-            # keep the tenant validation as the authoritative source for access checks
-            raise
-
+        tenant = resolve_request_tenant(request)
         queryset = Business.objects.filter(tenant=tenant, name__iexact=normalized_name)
         if self.instance is not None:
             queryset = queryset.exclude(pk=self.instance.pk)
@@ -59,6 +54,11 @@ class BusinessSerializer(serializers.ModelSerializer):
     def validate_logo(self, uploaded):
         if uploaded is None:
             return uploaded
+        if settings.IS_VERCEL and not settings.CLOUDINARY_URL:
+            raise serializers.ValidationError(
+                'Logo uploads are not configured on the production server. '
+                'Please contact the administrator or save the business without a logo for now.'
+            )
         if uploaded.size > 5 * 1024 * 1024:
             raise serializers.ValidationError('Logo must be 5 MB or smaller.')
         try:
