@@ -44,4 +44,7 @@ jobs:
         run: npm run lint
       - name: Production build
         working-directory: frontend
+        env:
+          # Build-time placeholder only; runtime deployments configure their actual backend origin.
+          BACKEND_INTERNAL_URL: http://127.0.0.1:8000
         run: npm run build
