@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 
 from corsheaders.defaults import default_headers
 from decouple import AutoConfig, config
@@ -23,6 +24,11 @@ ALLOWED_HOSTS = config(
     default='localhost,127.0.0.1,testserver',
     cast=lambda value: [item.strip() for item in value.split(',') if item.strip()],
 )
+
+# Vercel's deployment filesystem is read-only. Business logos must use durable
+# object storage there; local FileSystemStorage remains available for development.
+CLOUDINARY_URL = config('CLOUDINARY_URL', default='').strip()
+IS_VERCEL = bool(os.environ.get('VERCEL') or os.environ.get('VERCEL_ENV'))
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -118,6 +124,19 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+STORAGES = {
+    'default': {
+        'BACKEND': (
+            'businesses.storage.CloudinaryBusinessLogoStorage'
+            if CLOUDINARY_URL
+            else 'django.core.files.storage.FileSystemStorage'
+        ),
+    },
+    'staticfiles': {
+        'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
+    },
+}
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
