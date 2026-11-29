@@ -4,7 +4,7 @@ from io import BytesIO
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from PIL import Image
 from rest_framework.test import APIClient
 
@@ -145,6 +145,16 @@ class BusinessApiValidationTests(TestCase):
         buffer = BytesIO()
         image.save(buffer, format=image_format)
         return SimpleUploadedFile(name, buffer.getvalue(), content_type='image/png' if image_format == 'PNG' else 'image/jpeg')
+
+    @override_settings(IS_VERCEL=True, CLOUDINARY_URL='')
+    def test_logo_upload_returns_actionable_error_when_remote_storage_is_not_configured(self):
+        response = self.client.post('/api/v1/businesses/', {
+            'name': 'Storage Not Configured', 'logo': self.make_logo(),
+        }, HTTP_X_TENANT_ID=self.tenant.id)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('logo', response.json())
+        self.assertFalse(Business.objects.filter(tenant=self.tenant, name='Storage Not Configured').exists())
 
     def test_logo_upload_replace_and_remove(self):
         response = self.client.post('/api/v1/businesses/', {
