@@ -1,4 +1,3 @@
-from io import BytesIO
 from pathlib import PurePosixPath
 
 import cloudinary
@@ -17,9 +16,16 @@ class CloudinaryBusinessLogoStorage(Storage):
     def __init__(self):
         cloudinary.config(secure=True)
 
+    @staticmethod
+    def _public_id(name):
+        return str(PurePosixPath(name).with_suffix(''))
+
+    @staticmethod
+    def _format(name):
+        return PurePosixPath(name).suffix.lstrip('.') or None
+
     def _save(self, name, content):
-        path = PurePosixPath(name)
-        public_id = str(path.with_suffix(''))
+        public_id = self._public_id(name)
         content.seek(0)
         result = cloudinary.uploader.upload(
             content,
@@ -29,24 +35,40 @@ class CloudinaryBusinessLogoStorage(Storage):
             unique_filename=False,
             use_filename=False,
         )
-        return result['public_id']
+        # Keep the image extension in Django's stored name so API responses
+        # can send the correct Content-Type header.
+        return f"{result['public_id']}.{result['format']}"
 
     def _open(self, name, mode='rb'):
-        url, _ = cloudinary.utils.cloudinary_url(name, secure=True, resource_type='image')
+        url, _ = cloudinary.utils.cloudinary_url(
+            self._public_id(name),
+            secure=True,
+            resource_type='image',
+            format=self._format(name),
+        )
         response = requests.get(url, timeout=(3, 20))
         response.raise_for_status()
         return ContentFile(response.content, name=PurePosixPath(name).name)
 
     def delete(self, name):
-        cloudinary.uploader.destroy(name, resource_type='image', invalidate=True)
+        cloudinary.uploader.destroy(
+            self._public_id(name),
+            resource_type='image',
+            invalidate=True,
+        )
 
     def exists(self, name):
         try:
-            cloudinary.api.resource(name, resource_type='image')
+            cloudinary.api.resource(self._public_id(name), resource_type='image')
             return True
         except cloudinary.exceptions.NotFound:
             return False
 
     def url(self, name):
-        url, _ = cloudinary.utils.cloudinary_url(name, secure=True, resource_type='image')
+        url, _ = cloudinary.utils.cloudinary_url(
+            self._public_id(name),
+            secure=True,
+            resource_type='image',
+            format=self._format(name),
+        )
         return url
