@@ -71,16 +71,29 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'uroo.wsgi.application'
 
-DB_ENGINE = config('DB_ENGINE', default='sqlite3')
+DB_ENGINE = config('DB_ENGINE', default='sqlite3').strip().lower()
+if DB_ENGINE not in {'sqlite3', 'postgresql'}:
+    raise ValueError("DB_ENGINE must be either 'sqlite3' or 'postgresql'.")
+
+if not DEBUG and DB_ENGINE != 'postgresql':
+    raise ValueError(
+        'Production requires PostgreSQL. Set DB_ENGINE=postgresql and configure '
+        'the DATABASE_* environment variables.'
+    )
+
 if DB_ENGINE == 'postgresql':
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
-            'NAME': config('DATABASE_NAME', default='uroo'),
-            'USER': config('DATABASE_USER', default='postgres'),
-            'PASSWORD': config('DATABASE_PASSWORD', default='postgres'),
-            'HOST': config('DATABASE_HOST', default='localhost'),
+            'NAME': config('DATABASE_NAME'),
+            'USER': config('DATABASE_USER'),
+            'PASSWORD': config('DATABASE_PASSWORD'),
+            'HOST': config('DATABASE_HOST'),
             'PORT': config('DATABASE_PORT', default='5432'),
+            'OPTIONS': {
+                'sslmode': config('DATABASE_SSLMODE', default='require'),
+                'connect_timeout': config('DATABASE_CONNECT_TIMEOUT', default=10, cast=int),
+            },
         }
     }
 else:
