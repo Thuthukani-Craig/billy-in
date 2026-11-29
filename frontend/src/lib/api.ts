@@ -1,7 +1,6 @@
-// Use the Next.js same-origin /api rewrite by default so session and CSRF cookies
-// remain first-party during local development. Set NEXT_PUBLIC_API_URL only when
-// the deployed frontend and API are intentionally served from separate origins.
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+// Keep API requests same-origin through the Next.js proxy so session and CSRF
+// cookies work consistently in development and production.
+export const API_BASE_URL = "";
 export const ACTIVE_BUSINESS_STORAGE_KEY = "uroo-active-business";
 export const ACTIVE_TENANT_STORAGE_KEY = "uroo-active-tenant";
 const LEGACY_ACTIVE_BUSINESS_STORAGE_KEY = "billyin-active-business";
@@ -118,14 +117,15 @@ export function setStoredActiveTenantId(tenantId: number | null): void {
 }
 
 export async function ensureCsrfCookie(): Promise<void> {
-  if (typeof window === "undefined") return;
-  const existing = getCsrfToken();
-  if (existing) return;
+  if (typeof window === "undefined" || getCsrfToken()) return;
 
   try {
-    await fetch(`${API_BASE_URL}/api/v1/auth/csrf/`, { credentials: "include" });
+    const response = await fetch("/api/v1/auth/csrf/", { credentials: "include" });
+    if (!response.ok) {
+      throw new Error("We couldn't prepare secure sign-in. Please try again.");
+    }
   } catch {
-    // No-op; a later authenticated request will handle the real CSRF flow.
+    throw new Error("Unable to connect to Uroo. Check your connection and try again.");
   }
 }
 
@@ -189,11 +189,16 @@ export async function fetchJson<T>(input: string, init: RequestInit = {}): Promi
     headers.set("X-Tenant-ID", String(tenantId));
   }
 
-  const response = await fetch(requestUrl, {
-    ...init,
-    headers,
-    credentials: "include",
-  });
+  let response: Response;
+  try {
+    response = await fetch(requestUrl, {
+      ...init,
+      headers,
+      credentials: "include",
+    });
+  } catch {
+    throw new Error("Unable to connect to Uroo. Check your connection and try again.");
+  }
 
   if (!response.ok) {
     const contentType = response.headers.get("content-type") ?? "";
