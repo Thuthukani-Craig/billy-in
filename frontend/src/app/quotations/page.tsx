@@ -63,7 +63,7 @@ type DesignProfile = { id: number; business: number; document_type: string; them
 const emptyLineItem = (): LineItem => ({
   description: "",
   quantity: "1",
-  unit_of_measure: "hour",
+  unit_of_measure: "",
   unit_price: "0",
   tax_rate: "15",
   discount: "0",
@@ -295,7 +295,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
         .map((item) => ({
           description: item.description.trim(),
           quantity: Number(item.quantity || 0),
-          unit_of_measure: item.unit_of_measure || "hour",
+          unit_of_measure: item.unit_of_measure.trim(),
           unit_price: Number(item.unit_price || 0),
           discount: Number(item.discount || 0),
           tax_rate: Number(item.tax_rate || 0),
@@ -503,7 +503,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                     </div>
 
                     <div className="mt-3 grid min-w-0 gap-3 lg:grid-cols-3">
-                      <input value={item.unit_of_measure} onChange={(event) => updateLineItem(index, "unit_of_measure", event.target.value)} placeholder="Unit (hour, each, day)" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
+                      <input value={item.unit_of_measure} onChange={(event) => updateLineItem(index, "unit_of_measure", event.target.value)} placeholder="Optional: e.g. hours, people, trips" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
                       <input value={item.tax_rate} onChange={(event) => updateLineItem(index, "tax_rate", event.target.value)} placeholder="Tax %" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
                       <input value={item.discount} onChange={(event) => updateLineItem(index, "discount", event.target.value)} placeholder="Discount" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" />
                     </div>
@@ -590,7 +590,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                       return (
                         <div key={`${index}`} className="grid gap-2 border-b border-slate-200 pb-2 text-sm text-slate-700 md:grid-cols-[2fr_0.8fr_0.8fr_0.8fr_0.8fr]">
                           <div>{item.description}</div>
-                          <div>{quantity} {item.unit_of_measure || "hour"}</div>
+                          <div>{[quantity, item.unit_of_measure.trim()].filter(Boolean).join(" ")}</div>
                           <div>{formatCurrency(unitPrice)}</div>
                           <div>{formatCurrency(discount)}</div>
                           <div>{formatCurrency(total)}</div>
