@@ -14,6 +14,7 @@ type Business = {
   telephone: string;
   physical_address: string;
   primary_brand_colour: string;
+  default_document_notes: string;
 };
 
 type Customer = {
@@ -119,6 +120,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
         if (payload.length > 0) {
           const firstBusinessId = String(payload[0].id);
           setSelectedBusinessId(firstBusinessId);
+          setNotes(payload[0].default_document_notes || "");
         }
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Unable to load businesses.");
@@ -177,6 +179,11 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
     };
     void loadDesignProfile();
   }, [selectedBusinessId, documentType]);
+
+  useEffect(() => {
+    if (!selectedBusiness || createdDocument) return;
+    setNotes(selectedBusiness.default_document_notes || "");
+  }, [selectedBusinessId, createdDocument, selectedBusiness]);
 
   const subtotal = useMemo(
     () => lineItems.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unit_price || 0), 0),
