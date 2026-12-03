@@ -14,6 +14,7 @@ type Business = {
   telephone: string;
   physical_address: string;
   primary_brand_colour: string;
+  default_document_notes: string;
 };
 
 type Customer = {
@@ -95,6 +96,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdDocument, setCreatedDocument] = useState<DocumentResponse | null>(null);
+  const [sourceDocumentNumber, setSourceDocumentNumber] = useState<string | null>(null);
   const [customerForm, setCustomerForm] = useState({
     name: "",
     contact_person: "",
@@ -119,6 +121,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
         if (payload.length > 0) {
           const firstBusinessId = String(payload[0].id);
           setSelectedBusinessId(firstBusinessId);
+          setNotes(payload[0].default_document_notes || "");
         }
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Unable to load businesses.");
@@ -326,6 +329,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
         },
       );
       setCreatedDocument(result);
+      setSourceDocumentNumber(null);
       setDocuments((current) => [result as HistoryDocument, ...current.filter((item) => item.id !== result.id)]);
       setMessage(status === "issued" ? `${documentLabel} ${result.document_number} issued. Your PDF is ready.` : `${documentLabel} saved successfully as ${result.document_number}.`);
       if (status === "issued") {
@@ -342,10 +346,36 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
     }
   };
 
+  const createRevisedCopy = async (documentId: number) => {
+    try {
+      const source = await fetchJson<DocumentResponse>(`/api/v1/documents/${documentId}/`);
+      setCreatedDocument(null);
+      setSourceDocumentNumber(source.document_number);
+      setSelectedBusinessId(String(source.business));
+      setSelectedCustomerId(String(source.customer));
+      setIssueDate(new Date().toISOString().slice(0, 10));
+      setDueDate(source.due_date ?? "");
+      setNotes(`Revised from ${source.document_number}.\n\n${source.notes ?? ""}`.trim());
+      setLineItems(source.line_items?.map((item) => ({
+        description: item.description,
+        quantity: String(item.quantity),
+        unit_of_measure: item.unit_of_measure,
+        unit_price: String(item.unit_price),
+        discount: String(item.discount),
+        tax_rate: String(item.tax_rate),
+      })) ?? [emptyLineItem()]);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setMessage(`A new draft has been prepared from ${source.document_number}. The original issued quotation remains unchanged.`);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Unable to prepare a revised quotation.");
+    }
+  };
+
   const editDraft = async (documentId: number) => {
     try {
       const draft = await fetchJson<DocumentResponse>(`/api/v1/documents/${documentId}/`);
       setCreatedDocument(draft);
+      setSourceDocumentNumber(null);
       setSelectedBusinessId(String(draft.business));
       setSelectedCustomerId(String(draft.customer));
       setIssueDate(draft.issue_date ?? "");
@@ -401,7 +431,14 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                   <label className="mb-1.5 block text-sm font-medium text-slate-600">Business</label>
                   <select
                     value={selectedBusinessId}
-                    onChange={(event) => setSelectedBusinessId(event.target.value)}
+                    onChange={(event) => {
+                      const nextBusinessId = event.target.value;
+                      setSelectedBusinessId(nextBusinessId);
+                      if (!createdDocument) {
+                        const nextBusiness = businesses.find((business) => String(business.id) === nextBusinessId);
+                        setNotes(nextBusiness?.default_document_notes || "");
+                      }
+                    }}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500"
                   >
                     {businesses.map((business) => (
@@ -558,7 +595,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                   <div className="mb-5 flex items-start justify-between border-b border-slate-200 pb-4">
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">{documentLabel}</div>
-                      <h4 className="mt-1 text-xl font-semibold text-slate-900">{createdDocument?.document_number ?? `Draft ${documentLabel.toLowerCase()}`}</h4>
+                      <h4 className="mt-1 text-xl font-semibold text-slate-900">{sourceDocumentNumber ? `Draft revision of ${sourceDocumentNumber}` : createdDocument?.document_number ?? `Draft ${documentLabel.toLowerCase()}`}</h4>
                     </div>
                     <div className="text-right text-sm text-slate-600">
                       <div>{selectedBusiness?.name ?? "Business name"}</div>
@@ -628,8 +665,9 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                         <span>{document.issue_date}</span>
                         <span>{formatCurrency(Number(document.total || 0))}</span>
                       </div>
-                      {document.status === "draft" ? <button type="button" onClick={() => editDraft(document.id)} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Edit draft</button> : null}
+                      {document.status === "draft" ? <button type="button" onClick={() => editDraft(document.id)} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Open & edit draft</button> : null}
                       {document.status !== "draft" ? <button type="button" onClick={() => downloadPdf(document.id, document.document_number).catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : "Unable to download PDF."))} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Download PDF ↓</button> : null}
+                      {documentType === "QUOTATION" && document.status !== "draft" ? <button type="button" onClick={() => createRevisedCopy(document.id)} className="mt-2 block text-xs font-semibold text-indigo-700 hover:text-indigo-800">Create revised copy</button> : null}
                     </div>
                   ))
                 )}

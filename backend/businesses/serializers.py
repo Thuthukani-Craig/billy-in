@@ -21,7 +21,7 @@ class BusinessSerializer(serializers.ModelSerializer):
             'email', 'telephone', 'physical_address', 'postal_address', 'logo', 'logo_url', 'clear_logo',
             'primary_brand_colour', 'banking_institution', 'account_holder', 'account_number',
             'branch_code', 'account_type', 'payment_instructions', 'default_payment_terms',
-            'invoice_footer', 'is_active', 'created_at', 'updated_at',
+            'invoice_footer', 'default_document_notes', 'is_active', 'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'tenant', 'created_at', 'updated_at']
 
