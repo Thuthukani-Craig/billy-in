@@ -29,10 +29,10 @@ class DocumentSerializer(serializers.ModelSerializer):
             'id', 'tenant', 'business', 'business_name', 'customer', 'customer_name', 'document_type',
             'document_number', 'status', 'issue_date', 'due_date', 'notes',
             'subtotal', 'discount_amount', 'tax_amount', 'total', 'amount_paid', 'outstanding_balance',
-            'line_items', 'payment', 'created_at', 'updated_at',
+            'line_items', 'payment', 'source_document', 'created_at', 'updated_at',
         ]
         read_only_fields = [
-            'id', 'tenant', 'document_number', 'subtotal', 'discount_amount', 'tax_amount',
+            'id', 'tenant', 'document_number', 'source_document', 'subtotal', 'discount_amount', 'tax_amount',
             'total', 'amount_paid', 'outstanding_balance', 'created_at', 'updated_at',
         ]
 

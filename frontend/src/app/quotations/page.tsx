@@ -371,6 +371,18 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
     }
   };
 
+  const convertToInvoice = async (documentId: number) => {
+    setError("");
+    setMessage("");
+    try {
+      const invoice = await fetchJson<DocumentResponse>(`/api/v1/documents/${documentId}/convert-to-invoice/`, { method: "POST" });
+      setMessage(`Invoice draft ${invoice.document_number} created from this quotation. Opening invoices so you can review it.`);
+      window.location.assign("/invoices");
+    } catch (conversionError) {
+      setError(conversionError instanceof Error ? conversionError.message : "Unable to convert this quotation.");
+    }
+  };
+
   const editDraft = async (documentId: number) => {
     try {
       const draft = await fetchJson<DocumentResponse>(`/api/v1/documents/${documentId}/`);
@@ -668,6 +680,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                       {document.status === "draft" ? <button type="button" onClick={() => editDraft(document.id)} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Open & edit draft</button> : null}
                       {document.status !== "draft" ? <button type="button" onClick={() => downloadPdf(document.id, document.document_number).catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : "Unable to download PDF."))} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Download PDF ↓</button> : null}
                       {documentType === "QUOTATION" && document.status !== "draft" ? <button type="button" onClick={() => createRevisedCopy(document.id)} className="mt-2 block text-xs font-semibold text-indigo-700 hover:text-indigo-800">Create revised copy</button> : null}
+                      {documentType === "QUOTATION" && (document.status === "issued" || document.status === "accepted") ? <button type="button" onClick={() => convertToInvoice(document.id)} className="mt-2 block text-xs font-semibold text-emerald-700 hover:text-emerald-800">Convert to invoice →</button> : null}
                     </div>
                   ))
                 )}
