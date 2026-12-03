@@ -180,11 +180,6 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
     void loadDesignProfile();
   }, [selectedBusinessId, documentType]);
 
-  useEffect(() => {
-    if (!selectedBusiness || createdDocument) return;
-    setNotes(selectedBusiness.default_document_notes || "");
-  }, [selectedBusinessId, createdDocument, selectedBusiness]);
-
   const subtotal = useMemo(
     () => lineItems.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unit_price || 0), 0),
     [lineItems],
@@ -349,6 +344,30 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
     }
   };
 
+  const createRevisedCopy = async (documentId: number) => {
+    try {
+      const source = await fetchJson<DocumentResponse>(`/api/v1/documents/${documentId}/`);
+      setCreatedDocument(source);
+      setSelectedBusinessId(String(source.business));
+      setSelectedCustomerId(String(source.customer));
+      setIssueDate(new Date().toISOString().slice(0, 10));
+      setDueDate(source.due_date ?? "");
+      setNotes(`Revised from ${source.document_number}.\n\n${source.notes ?? ""}`.trim());
+      setLineItems(source.line_items?.map((item) => ({
+        description: item.description,
+        quantity: String(item.quantity),
+        unit_of_measure: item.unit_of_measure,
+        unit_price: String(item.unit_price),
+        discount: String(item.discount),
+        tax_rate: String(item.tax_rate),
+      })) ?? [emptyLineItem()]);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setMessage(`A new draft has been prepared from ${source.document_number}. The original issued quotation remains unchanged.`);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Unable to prepare a revised quotation.");
+    }
+  };
+
   const editDraft = async (documentId: number) => {
     try {
       const draft = await fetchJson<DocumentResponse>(`/api/v1/documents/${documentId}/`);
@@ -408,7 +427,14 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                   <label className="mb-1.5 block text-sm font-medium text-slate-600">Business</label>
                   <select
                     value={selectedBusinessId}
-                    onChange={(event) => setSelectedBusinessId(event.target.value)}
+                    onChange={(event) => {
+                      const nextBusinessId = event.target.value;
+                      setSelectedBusinessId(nextBusinessId);
+                      if (!createdDocument) {
+                        const nextBusiness = businesses.find((business) => String(business.id) === nextBusinessId);
+                        setNotes(nextBusiness?.default_document_notes || "");
+                      }
+                    }}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500"
                   >
                     {businesses.map((business) => (
@@ -635,8 +661,9 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                         <span>{document.issue_date}</span>
                         <span>{formatCurrency(Number(document.total || 0))}</span>
                       </div>
-                      {document.status === "draft" ? <button type="button" onClick={() => editDraft(document.id)} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Edit draft</button> : null}
+                      {document.status === "draft" ? <button type="button" onClick={() => editDraft(document.id)} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Open & edit draft</button> : null}
                       {document.status !== "draft" ? <button type="button" onClick={() => downloadPdf(document.id, document.document_number).catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : "Unable to download PDF."))} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Download PDF ↓</button> : null}
+                      {documentType === "QUOTATION" && document.status !== "draft" ? <button type="button" onClick={() => createRevisedCopy(document.id)} className="mt-2 block text-xs font-semibold text-indigo-700 hover:text-indigo-800">Create revised copy</button> : null}
                     </div>
                   ))
                 )}
