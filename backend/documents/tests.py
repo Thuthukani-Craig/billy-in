@@ -491,3 +491,48 @@ class QuotationWorkflowAPITest(TestCase):
         document = Document.objects.get(pk=response.data['id'])
         self.assertEqual(document.issued_snapshot['presentation']['theme'], 'INDUSTRIAL')
         self.assertEqual(document.issued_snapshot['presentation']['primary_colour'], '#334155')
+
+    def test_business_default_document_notes_are_used_when_notes_are_omitted(self):
+        self.business.default_document_notes = 'Payment due within 7 days.'
+        self.business.save(update_fields=['default_document_notes'])
+
+        response = self.client.post('/api/v1/documents/', {
+            'business': self.business.id,
+            'customer': self.customer.id,
+            'document_type': 'QUOTATION',
+            'status': 'draft',
+            'issue_date': '2026-12-03',
+            'line_items': [{
+                'description': 'Standard service',
+                'quantity': '1.00',
+                'unit_price': '250.00',
+                'discount': '0.00',
+                'tax_rate': '0.00',
+            }],
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data['notes'], 'Payment due within 7 days.')
+
+    def test_document_specific_notes_override_business_defaults(self):
+        self.business.default_document_notes = 'Business default terms.'
+        self.business.save(update_fields=['default_document_notes'])
+
+        response = self.client.post('/api/v1/documents/', {
+            'business': self.business.id,
+            'customer': self.customer.id,
+            'document_type': 'INVOICE',
+            'status': 'draft',
+            'issue_date': '2026-12-03',
+            'notes': 'Special terms for this customer.',
+            'line_items': [{
+                'description': 'Custom service',
+                'quantity': '1.00',
+                'unit_price': '300.00',
+                'discount': '0.00',
+                'tax_rate': '0.00',
+            }],
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data['notes'], 'Special terms for this customer.')
