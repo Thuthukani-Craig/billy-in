@@ -96,6 +96,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdDocument, setCreatedDocument] = useState<DocumentResponse | null>(null);
+  const [sourceDocumentNumber, setSourceDocumentNumber] = useState<string | null>(null);
   const [customerForm, setCustomerForm] = useState({
     name: "",
     contact_person: "",
@@ -328,6 +329,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
         },
       );
       setCreatedDocument(result);
+      setSourceDocumentNumber(null);
       setDocuments((current) => [result as HistoryDocument, ...current.filter((item) => item.id !== result.id)]);
       setMessage(status === "issued" ? `${documentLabel} ${result.document_number} issued. Your PDF is ready.` : `${documentLabel} saved successfully as ${result.document_number}.`);
       if (status === "issued") {
@@ -347,7 +349,8 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
   const createRevisedCopy = async (documentId: number) => {
     try {
       const source = await fetchJson<DocumentResponse>(`/api/v1/documents/${documentId}/`);
-      setCreatedDocument(source);
+      setCreatedDocument(null);
+      setSourceDocumentNumber(source.document_number);
       setSelectedBusinessId(String(source.business));
       setSelectedCustomerId(String(source.customer));
       setIssueDate(new Date().toISOString().slice(0, 10));
@@ -372,6 +375,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
     try {
       const draft = await fetchJson<DocumentResponse>(`/api/v1/documents/${documentId}/`);
       setCreatedDocument(draft);
+      setSourceDocumentNumber(null);
       setSelectedBusinessId(String(draft.business));
       setSelectedCustomerId(String(draft.customer));
       setIssueDate(draft.issue_date ?? "");
@@ -591,7 +595,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                   <div className="mb-5 flex items-start justify-between border-b border-slate-200 pb-4">
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">{documentLabel}</div>
-                      <h4 className="mt-1 text-xl font-semibold text-slate-900">{createdDocument?.document_number ?? `Draft ${documentLabel.toLowerCase()}`}</h4>
+                      <h4 className="mt-1 text-xl font-semibold text-slate-900">{sourceDocumentNumber ? `Draft revision of ${sourceDocumentNumber}` : createdDocument?.document_number ?? `Draft ${documentLabel.toLowerCase()}`}</h4>
                     </div>
                     <div className="text-right text-sm text-slate-600">
                       <div>{selectedBusiness?.name ?? "Business name"}</div>
