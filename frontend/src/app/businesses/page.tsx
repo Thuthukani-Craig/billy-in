@@ -14,6 +14,7 @@ type Business = {
   telephone: string;
   physical_address: string;
   primary_brand_colour: string;
+  default_document_notes: string;
   registration_number: string;
   vat_registration_number: string;
   is_active: boolean;
@@ -28,6 +29,7 @@ const emptyBusinessForm = {
   telephone: "",
   physical_address: "",
   primary_brand_colour: "#2563EB",
+  default_document_notes: "",
   logo: null as File | null,
   logoPreview: "",
   removeLogo: false,
@@ -94,6 +96,7 @@ export default function BusinessesPage() {
         telephone: form.telephone.trim(),
         physical_address: form.physical_address.trim(),
         primary_brand_colour: form.primary_brand_colour,
+        default_document_notes: form.default_document_notes,
       };
       const body = new FormData();
       Object.entries(payload).forEach(([key, value]) => body.append(key, value));
@@ -126,6 +129,7 @@ export default function BusinessesPage() {
       telephone: business.telephone,
       physical_address: business.physical_address,
       primary_brand_colour: business.primary_brand_colour || "#2563EB",
+      default_document_notes: business.default_document_notes || "",
       logo: null,
       logoPreview: business.logo_url || "",
       removeLogo: false,
@@ -273,6 +277,11 @@ export default function BusinessesPage() {
                   setError("");
                   setForm((current) => ({ ...current, logo: file, logoPreview: URL.createObjectURL(file), removeLogo: false }));
                 }} />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-600">Default document notes</label>
+                <textarea value={form.default_document_notes} onChange={(event) => setForm((current) => ({ ...current, default_document_notes: event.target.value }))} className="min-h-28 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none transition focus:border-blue-500" placeholder="Standard terms, conditions, warranty details or other notes for new documents" />
+                <p className="mt-1 text-xs text-slate-500">Added to new quotations and invoices by default. You can still change the notes on each document.</p>
               </div>
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-600">Primary brand colour</label>
