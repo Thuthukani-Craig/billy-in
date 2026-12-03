@@ -58,6 +58,7 @@ class Document(models.Model):
     amount_paid = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     outstanding_balance = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     payment = models.OneToOneField('payments.Payment', null=True, blank=True, related_name='receipt_document', on_delete=models.SET_NULL)
+    source_document = models.ForeignKey('self', null=True, blank=True, related_name='converted_documents', on_delete=models.SET_NULL)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
