@@ -108,6 +108,8 @@ class DocumentSerializer(serializers.ModelSerializer):
             validated_data['tenant'] = tenant
 
         line_items_data = validated_data.pop('line_items', [])
+        if 'notes' not in validated_data:
+            validated_data['notes'] = validated_data['business'].default_document_notes
         if validated_data.get('document_type') == Document.DOCUMENT_TYPE_RECEIPT:
             payment = validated_data.get('payment')
             validated_data.setdefault('status', Document.STATUS_ISSUED)
