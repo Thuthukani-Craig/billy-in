@@ -26,6 +26,7 @@ class Business(models.Model):
     payment_instructions = models.TextField(blank=True)
     default_payment_terms = models.CharField(max_length=120, blank=True)
     invoice_footer = models.TextField(blank=True)
+    default_document_notes = models.TextField(blank=True)
     next_quotation_number = models.PositiveIntegerField(default=1)
     next_invoice_number = models.PositiveIntegerField(default=1)
     next_receipt_number = models.PositiveIntegerField(default=1)
