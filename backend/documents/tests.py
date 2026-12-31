@@ -596,3 +596,26 @@ class QuotationWorkflowAPITest(TestCase):
         }, format='json')
         self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_blank_document_notes_inherit_saved_business_default(self):
+        self.business.default_document_notes = 'Standard payment and warranty terms.'
+        self.business.save(update_fields=['default_document_notes'])
+
+        response = self.client.post('/api/v1/documents/', {
+            'business': self.business.id,
+            'customer': self.customer.id,
+            'document_type': 'QUOTATION',
+            'status': 'draft',
+            'issue_date': '2026-12-11',
+            'notes': '',
+            'line_items': [{
+                'description': 'New service',
+                'quantity': '1.00',
+                'unit_price': '500.00',
+                'discount': '0.00',
+                'tax_rate': '0.00',
+            }],
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(response.data['notes'], 'Standard payment and warranty terms.')
+
