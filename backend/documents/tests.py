@@ -619,3 +619,109 @@ class QuotationWorkflowAPITest(TestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data['notes'], 'Standard payment and warranty terms.')
 
+    def test_convert_draft_quotation_creates_invoice_draft_without_changing_quotation(self):
+        quotation_response = self.client.post('/api/v1/documents/', {
+            'business': self.business.id,
+            'customer': self.customer.id,
+            'document_type': 'QUOTATION',
+            'status': 'draft',
+            'issue_date': '2026-12-20',
+            'due_date': '2027-01-05',
+            'notes': 'Agreed scope and terms.',
+            'line_items': [{
+                'description': 'Gate fabrication',
+                'quantity': '2.00',
+                'unit_of_measure': 'units',
+                'unit_price': '1250.00',
+                'discount': '100.00',
+                'tax_rate': '15.00',
+            }],
+        }, format='json')
+        self.assertEqual(quotation_response.status_code, status.HTTP_201_CREATED, quotation_response.data)
+        quotation_id = quotation_response.data['id']
+
+        converted = self.client.post(
+            f'/api/v1/documents/{quotation_id}/convert-to-invoice/',
+            {},
+            format='json',
+        )
+        self.assertEqual(converted.status_code, status.HTTP_201_CREATED, converted.data)
+        self.assertEqual(converted.data['document_type'], 'INVOICE')
+        self.assertEqual(converted.data['status'], 'draft')
+        self.assertIn('-INV-', converted.data['document_number'])
+        self.assertEqual(converted.data['customer'], self.customer.id)
+        self.assertEqual(converted.data['notes'], 'Agreed scope and terms.')
+        self.assertEqual(converted.data['total'], quotation_response.data['total'])
+        self.assertEqual(converted.data['line_items'][0]['description'], 'Gate fabrication')
+        self.assertEqual(converted.data['line_items'][0]['quantity'], '2.00')
+
+        from documents.models import Document
+        original = Document.objects.get(pk=quotation_id)
+        self.assertEqual(original.document_type, 'QUOTATION')
+        self.assertEqual(original.status, 'draft')
+        self.assertEqual(Document.objects.filter(business=self.business, document_type='INVOICE').count(), 1)
+
+    def test_convert_issued_quotation_keeps_original_issued_and_snapshot_unchanged(self):
+        quotation_response = self.client.post('/api/v1/documents/', {
+            'business': self.business.id,
+            'customer': self.customer.id,
+            'document_type': 'QUOTATION',
+            'status': 'issued',
+            'issue_date': '2026-12-20',
+            'notes': 'Original issued quotation.',
+            'line_items': [{
+                'description': 'Painting work',
+                'quantity': '1.00',
+                'unit_of_measure': 'job',
+                'unit_price': '3000.00',
+                'discount': '0.00',
+                'tax_rate': '0.00',
+            }],
+        }, format='json')
+        self.assertEqual(quotation_response.status_code, status.HTTP_201_CREATED, quotation_response.data)
+        quotation_id = quotation_response.data['id']
+
+        from documents.models import Document
+        original = Document.objects.get(pk=quotation_id)
+        original_snapshot = original.issued_snapshot
+
+        converted = self.client.post(
+            f'/api/v1/documents/{quotation_id}/convert-to-invoice/',
+            {},
+            format='json',
+        )
+        self.assertEqual(converted.status_code, status.HTTP_201_CREATED, converted.data)
+        self.assertEqual(converted.data['document_type'], 'INVOICE')
+        self.assertEqual(converted.data['status'], 'draft')
+
+        original.refresh_from_db()
+        self.assertEqual(original.status, 'issued')
+        self.assertEqual(original.issued_snapshot, original_snapshot)
+        self.assertEqual(original.document_type, 'QUOTATION')
+
+    def test_cancelled_quotation_cannot_be_converted_to_invoice(self):
+        quotation_response = self.client.post('/api/v1/documents/', {
+            'business': self.business.id,
+            'customer': self.customer.id,
+            'document_type': 'QUOTATION',
+            'status': 'draft',
+            'issue_date': '2026-12-20',
+            'line_items': [{
+                'description': 'Cancelled work',
+                'quantity': '1.00',
+                'unit_price': '100.00',
+                'tax_rate': '0.00',
+            }],
+        }, format='json')
+        self.assertEqual(quotation_response.status_code, status.HTTP_201_CREATED, quotation_response.data)
+        quotation_id = quotation_response.data['id']
+        cancelled = self.client.patch(f'/api/v1/documents/{quotation_id}/', {'status': 'cancelled'}, format='json')
+        self.assertEqual(cancelled.status_code, status.HTTP_200_OK, cancelled.data)
+
+        converted = self.client.post(
+            f'/api/v1/documents/{quotation_id}/convert-to-invoice/',
+            {},
+            format='json',
+        )
+        self.assertEqual(converted.status_code, status.HTTP_400_BAD_REQUEST)
+
