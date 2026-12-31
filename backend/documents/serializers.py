@@ -136,10 +136,14 @@ class DocumentSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def update(self, instance, validated_data):
         line_items_data = validated_data.pop('line_items', None)
-        if instance.status not in (Document.STATUS_DRAFT,):
-            protected = {'business', 'customer', 'document_type', 'document_number'}
-            if protected.intersection(validated_data) or line_items_data is not None:
-                raise serializers.ValidationError('Only draft documents can change their parties or line items.')
+        if instance.status != Document.STATUS_DRAFT:
+            # Issued documents are historical financial records. Only lifecycle status
+            # transitions may change; corrections must be made on a separate draft.
+            editable_fields = set(validated_data) - {'status'}
+            if editable_fields or line_items_data is not None:
+                raise serializers.ValidationError(
+                    'Issued documents cannot be edited. Create a separate draft revision or correction instead.'
+                )
         instance = super().update(instance, validated_data)
         if line_items_data is not None:
             instance.line_items.all().delete()
