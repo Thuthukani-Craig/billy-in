@@ -365,9 +365,9 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
         tax_rate: String(item.tax_rate),
       })) ?? [emptyLineItem()]);
       window.scrollTo({ top: 0, behavior: "smooth" });
-      setMessage(`A new draft has been prepared from ${source.document_number}. The original issued quotation remains unchanged.`);
+      setMessage(`A separate draft has been prepared from ${source.document_number}. The original issued document remains unchanged.`);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Unable to prepare a revised quotation.");
+      setError(loadError instanceof Error ? loadError.message : `Unable to prepare a revised ${documentLabel.toLowerCase()} draft.`);
     }
   };
 
@@ -667,7 +667,8 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                       </div>
                       {document.status === "draft" ? <button type="button" onClick={() => editDraft(document.id)} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Open & edit draft</button> : null}
                       {document.status !== "draft" ? <button type="button" onClick={() => downloadPdf(document.id, document.document_number).catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : "Unable to download PDF."))} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Download PDF ↓</button> : null}
-                      {documentType === "QUOTATION" && document.status !== "draft" ? <button type="button" onClick={() => createRevisedCopy(document.id)} className="mt-2 block text-xs font-semibold text-indigo-700 hover:text-indigo-800">Create revised copy</button> : null}
+                      {((documentType === "QUOTATION" && document.status !== "draft") || (documentType === "INVOICE" && document.status === "issued")) ? <button type="button" onClick={() => createRevisedCopy(document.id)} className="mt-2 block text-xs font-semibold text-indigo-700 hover:text-indigo-800">Create revised draft</button> : null}
+                      {documentType === "INVOICE" && document.status === "issued" ? <p className="mt-1 text-xs leading-5 text-slate-500">This creates a separate draft and does not cancel or replace the issued invoice. Resolve the original invoice before issuing a replacement to avoid duplicate balances.</p> : null}
                     </div>
                   ))
                 )}
