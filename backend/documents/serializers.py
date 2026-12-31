@@ -108,7 +108,9 @@ class DocumentSerializer(serializers.ModelSerializer):
             validated_data['tenant'] = tenant
 
         line_items_data = validated_data.pop('line_items', [])
-        if 'notes' not in validated_data:
+        if not validated_data.get('notes'):
+            # New documents inherit the saved business default when the editor sends
+            # an empty value; a non-empty per-document note remains an override.
             validated_data['notes'] = validated_data['business'].default_document_notes
         if validated_data.get('document_type') == Document.DOCUMENT_TYPE_RECEIPT:
             payment = validated_data.get('payment')
