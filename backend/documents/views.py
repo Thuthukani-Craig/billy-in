@@ -2,6 +2,7 @@ from django.http import HttpResponse
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 from accounts.tenant_context import resolve_request_tenant
 from accounts.permissions import TenantWorkspacePermission
@@ -27,6 +28,41 @@ class DocumentViewSet(viewsets.ModelViewSet):
         if document_type:
             queryset = queryset.filter(document_type=document_type)
         return queryset
+
+    @action(detail=True, methods=['post'], url_path='convert-to-invoice')
+    def convert_to_invoice(self, request, pk=None):
+        source = self.get_object()
+        if source.document_type != Document.DOCUMENT_TYPE_QUOTATION:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError('Only quotations can be converted to invoices.')
+        if source.status == Document.STATUS_CANCELLED:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError('A cancelled quotation cannot be converted to an invoice.')
+
+        payload = {
+            'business': source.business_id,
+            'customer': source.customer_id,
+            'document_type': Document.DOCUMENT_TYPE_INVOICE,
+            'status': Document.STATUS_DRAFT,
+            'issue_date': request.data.get('issue_date') or source.issue_date,
+            'due_date': request.data.get('due_date') or source.due_date,
+            'notes': source.notes,
+            'line_items': [
+                {
+                    'description': item.description,
+                    'quantity': item.quantity,
+                    'unit_of_measure': item.unit_of_measure,
+                    'unit_price': item.unit_price,
+                    'discount': item.discount,
+                    'tax_rate': item.tax_rate,
+                }
+                for item in source.line_items.all()
+            ],
+        }
+        serializer = self.get_serializer(data=payload)
+        serializer.is_valid(raise_exception=True)
+        invoice = serializer.save()
+        return Response(self.get_serializer(invoice).data, status=201)
 
     @action(detail=True, methods=['get'], url_path='pdf')
     def pdf(self, request, pk=None):
