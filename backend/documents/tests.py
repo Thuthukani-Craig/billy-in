@@ -536,3 +536,63 @@ class QuotationWorkflowAPITest(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data['notes'], 'Special terms for this customer.')
+
+    def test_issued_invoice_cannot_be_changed_in_place(self):
+        response = self.client.post('/api/v1/documents/', {
+            'business': self.business.id,
+            'customer': self.customer.id,
+            'document_type': 'INVOICE',
+            'status': 'issued',
+            'issue_date': '2026-12-10',
+            'notes': 'Original invoice terms.',
+            'line_items': [{
+                'description': 'Original work',
+                'quantity': '1.00',
+                'unit_price': '1000.00',
+                'discount': '0.00',
+                'tax_rate': '0.00',
+            }],
+        }, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        document_id = response.data['id']
+
+        rejected = self.client.patch(f'/api/v1/documents/{document_id}/', {
+            'notes': 'Changed after issue.',
+            'line_items': [{
+                'description': 'Changed work',
+                'quantity': '1.00',
+                'unit_price': '1500.00',
+                'discount': '0.00',
+                'tax_rate': '0.00',
+            }],
+        }, format='json')
+        self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
+
+        from documents.models import Document
+        document = Document.objects.get(pk=document_id)
+        self.assertEqual(document.notes, 'Original invoice terms.')
+        self.assertEqual(document.total, Decimal('1000.00'))
+        self.assertEqual(document.issued_snapshot['line_items'][0]['description'], 'Original work')
+
+    def test_issued_quotation_cannot_be_changed_in_place(self):
+        response = self.client.post('/api/v1/documents/', {
+            'business': self.business.id,
+            'customer': self.customer.id,
+            'document_type': 'QUOTATION',
+            'status': 'issued',
+            'issue_date': '2026-12-10',
+            'line_items': [{
+                'description': 'Original quotation work',
+                'quantity': '1.00',
+                'unit_price': '750.00',
+                'discount': '0.00',
+                'tax_rate': '0.00',
+            }],
+        }, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+
+        rejected = self.client.patch(f"/api/v1/documents/{response.data['id']}/", {
+            'due_date': '2027-01-10',
+        }, format='json')
+        self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
+
