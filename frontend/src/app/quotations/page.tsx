@@ -667,8 +667,8 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                       </div>
                       {document.status === "draft" ? <button type="button" onClick={() => editDraft(document.id)} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Open & edit draft</button> : null}
                       {document.status !== "draft" ? <button type="button" onClick={() => downloadPdf(document.id, document.document_number).catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : "Unable to download PDF."))} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Download PDF ↓</button> : null}
-                      {document.status !== "draft" ? <button type="button" onClick={() => createRevisedCopy(document.id)} className="mt-2 block text-xs font-semibold text-indigo-700 hover:text-indigo-800">Create revised draft</button> : null}
-                      {documentType === "INVOICE" && document.status !== "draft" ? <p className="mt-1 text-xs leading-5 text-slate-500">This creates a separate draft and does not cancel or replace the issued invoice. Resolve the original invoice before issuing a replacement to avoid duplicate balances.</p> : null}
+                      {((documentType === "QUOTATION" && document.status !== "draft") || (documentType === "INVOICE" && document.status === "issued")) ? <button type="button" onClick={() => createRevisedCopy(document.id)} className="mt-2 block text-xs font-semibold text-indigo-700 hover:text-indigo-800">Create revised draft</button> : null}
+                      {documentType === "INVOICE" && document.status === "issued" ? <p className="mt-1 text-xs leading-5 text-slate-500">This creates a separate draft and does not cancel or replace the issued invoice. Resolve the original invoice before issuing a replacement to avoid duplicate balances.</p> : null}
                     </div>
                   ))
                 )}
