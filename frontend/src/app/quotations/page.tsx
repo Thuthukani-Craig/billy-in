@@ -371,6 +371,21 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
     }
   };
 
+  const convertQuotationToInvoice = async (documentId: number) => {
+    if (!window.confirm("Create an invoice draft using this quotation's current details? The quotation will remain unchanged.")) return;
+    setError("");
+    setMessage("");
+    try {
+      const invoice = await fetchJson<DocumentResponse>(`/api/v1/documents/${documentId}/convert-to-invoice/`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      window.location.href = `/invoices?edit=${invoice.id}`;
+    } catch (conversionError) {
+      setError(conversionError instanceof Error ? conversionError.message : "Unable to convert quotation to invoice.");
+    }
+  };
+
   const editDraft = async (documentId: number) => {
     try {
       const draft = await fetchJson<DocumentResponse>(`/api/v1/documents/${documentId}/`);
@@ -395,6 +410,15 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
       setError(loadError instanceof Error ? loadError.message : `Unable to load ${documentLabel.toLowerCase()} draft.`);
     }
   };
+
+  useEffect(() => {
+    if (documentType !== "INVOICE") return;
+    const params = new URLSearchParams(window.location.search);
+    const documentId = Number(params.get("edit"));
+    if (Number.isInteger(documentId) && documentId > 0) {
+      void editDraft(documentId);
+    }
+  }, [documentType]);
 
   return (
     <LayoutShell>
@@ -666,6 +690,7 @@ export function DocumentBuilder({ documentType }: { documentType: "INVOICE" | "Q
                         <span>{formatCurrency(Number(document.total || 0))}</span>
                       </div>
                       {document.status === "draft" ? <button type="button" onClick={() => editDraft(document.id)} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Open & edit draft</button> : null}
+                      {documentType === "QUOTATION" && document.status !== "cancelled" ? <button type="button" onClick={() => convertQuotationToInvoice(document.id)} className="mt-2 block text-xs font-semibold text-indigo-700 hover:text-indigo-800">Convert to invoice</button> : null}
                       {document.status !== "draft" ? <button type="button" onClick={() => downloadPdf(document.id, document.document_number).catch((downloadError) => setError(downloadError instanceof Error ? downloadError.message : "Unable to download PDF."))} className="mt-3 text-xs font-semibold text-blue-700 hover:text-blue-800">Download PDF ↓</button> : null}
                       {((documentType === "QUOTATION" && document.status !== "draft") || (documentType === "INVOICE" && document.status === "issued")) ? <button type="button" onClick={() => createRevisedCopy(document.id)} className="mt-2 block text-xs font-semibold text-indigo-700 hover:text-indigo-800">Create revised draft</button> : null}
                       {documentType === "INVOICE" && document.status === "issued" ? <p className="mt-1 text-xs leading-5 text-slate-500">This creates a separate draft and does not cancel or replace the issued invoice. Resolve the original invoice before issuing a replacement to avoid duplicate balances.</p> : null}
